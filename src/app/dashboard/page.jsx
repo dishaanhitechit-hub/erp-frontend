@@ -3,13 +3,14 @@
 import { Suspense, useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { getLocalStorage } from "@/lib/localStorage";
+import { isMasterHome } from "@/lib/masterId";
 import MyProfileView from "@/components/profile/MyProfileView";
 import { EdoxSplash } from "@/components/common/EdoxLoader";
 import { useIntro } from "@/hooks/useIntro";
 import { flySanta } from "@/lib/season";
 
 const noSubscribe = () => () => {};
-const hasToken = () => !!getLocalStorage("token");
+const hasToken = () => !!getLocalStorage("token") && !isMasterHome(); // a Master ID goes to its user list
 
 /** Event days and birthdays: this page opens with the loading screen of the day. */
 function EventIntro() {
@@ -25,7 +26,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const authed = useSyncExternalStore(noSubscribe, hasToken, () => null);
 
-  useEffect(() => { if (authed === false) router.replace("/login"); }, [authed, router]);
+  useEffect(() => { if (authed === false) router.replace("/"); }, [authed, router]);
   useEffect(() => { if (authed) flySanta(); }, [authed]); // 24 and 25 December, once per login
 
   if (!authed) return <div className="min-h-screen bg-[#eef1f5]" />;

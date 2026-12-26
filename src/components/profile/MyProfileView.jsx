@@ -18,6 +18,7 @@ import { apiRequest } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api.config";
 import { userFileUrl } from "@/lib/userFiles";
 import { getCookie, clearAuthCookies } from "@/lib/cookies";
+import { isVisiting, logoutHeaders } from "@/lib/masterId";
 import { clearLocalStorage, getLocalStorage } from "@/lib/localStorage";
 import { sidebarConfig } from "@/config/sidebar.config";
 import { getFirstAllowedPage } from "@/helper/getFirstAllowedPage";
@@ -390,7 +391,7 @@ function HomeShell({ name, children }) {
   };
 
   const logout = async () => {
-    try { await apiRequest({ url: API_ENDPOINTS.LOGOUT, method: "POST" }); } catch { /* local logout anyway */ }
+    try { await apiRequest({ url: API_ENDPOINTS.LOGOUT, method: "POST", headers: logoutHeaders() }); } catch { /* local logout anyway */ }
     clearAuthCookies();
     clearLocalStorage();
     router.push("/login");
@@ -400,7 +401,7 @@ function HomeShell({ name, children }) {
   return (
     <div className="min-h-screen bg-[#e4e9f0]">
       <TaskClockGuard />
-      <NoticePopup />
+      {!isVisiting() && <NoticePopup />}
       <header data-event-navbar className="bg-[linear-gradient(#2f5597,#1f3864)] text-white border-b-2 border-[#bf9000] shadow">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between gap-3 px-4 py-2.5">
           <div>

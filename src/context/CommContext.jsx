@@ -18,6 +18,7 @@ import {
   rejoinCall,
 } from "@/lib/commApi";
 import { takeCallResume } from "@/lib/callResume";
+import { isMasterHome, isVisiting } from "@/lib/masterId";
 
 const CommContext = createContext(null);
 
@@ -60,7 +61,8 @@ export function CommProvider({ children }) {
   const router = useRouter();
 
   const myId = () => {
-    try { return Number(getCookie("userId")) || null; } catch { return null; }
+    // a Master ID has no chats of its own: nothing to poll until it enters someone
+    try { return isMasterHome() ? null : Number(getCookie("userId")) || null; } catch { return null; }
   };
 
   const refresh = useCallback(async () => {
@@ -70,7 +72,7 @@ export function CommProvider({ children }) {
         getConversations(),
         getUnreadNotifications(),
         getUnreadPingCount(),
-        getIncomingCalls(),
+        isVisiting() ? Promise.resolve([]) : getIncomingCalls(), // their calls must not ring for a Master ID
       ]);
 
       if (convRes.status === "fulfilled") {
@@ -122,9 +124,9 @@ export function CommProvider({ children }) {
     pollRef.current = setInterval(refresh, 5000);
     // Heartbeat every 30s so server knows we're online
     const hbRef = setInterval(() => {
-      if (myId()) sendHeartbeat().catch(() => {});
+      if (myId() && !isVisiting()) sendHeartbeat().catch(() => {});
     }, 30000);
-    if (myId()) sendHeartbeat().catch(() => {}); // immediate on mount (skip on login pages)
+    if (myId() && !isVisiting()) sendHeartbeat().catch(() => {}); // immediate on mount (skip on login pages)
     return () => { clearInterval(pollRef.current); clearInterval(hbRef); };
   }, [refresh]);
 

@@ -9,6 +9,12 @@ export const API_ENDPOINTS = {
   RESET_PASSWORD: "/auth/reset-password",
   UPLOAD_PROFILE_PICTURE: "/auth/profile-picture", // POST multipart "file" — any logged-in user
   ME: "/auth/me", // GET logged-in user (name, role, profilePicture)
+  MASTER_ID: { // only for a Master ID login
+    USERS:  "/master-access/users",
+    ENTER:  "/master-access/enter",  // POST { userId } → token to work as that user
+    LEAVE:  "/master-access/leave",  // POST, ends the visit
+    VISITS: "/master-access/visits", // GET history; /:id/actions = changes made in one visit
+  },
   GET_COMPANIES: "/compny/my-companies", //only for super admin
   GET_PROJECT_PERMISSION: "/project/enter", //projectcode
   SETTINGS: {

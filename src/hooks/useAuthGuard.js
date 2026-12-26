@@ -2,7 +2,7 @@
 
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { ROLE_HOME } from "@/config/role.config";
+import { ROLE, ROLE_HOME } from "@/config/role.config";
 import { getCookie } from "@/lib/cookies";
 import { getLocalStorage } from "@/lib/localStorage";
 
@@ -36,13 +36,19 @@ export const useAuthGuard = () => {
       return;
     }
 
+    // a Master ID works from its user list; the ERP opens once it enters someone
+    if (role === ROLE.MASTER) {
+      router.replace(ROLE_HOME.master);
+      return;
+    }
+
     if (pathname === "/login") {
       router.replace(ROLE_HOME[role] || "/");
     }
   }, [token, role, pathname]);
 
   // PURE calculation (no state)
-  if (!token) return { authorized: false, loading: true };
+  if (!token || role === ROLE.MASTER) return { authorized: false, loading: true };
 
   return {
     authorized: true,

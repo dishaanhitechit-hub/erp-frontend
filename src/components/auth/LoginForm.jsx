@@ -11,10 +11,10 @@ import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api.config";
-import { getCookie, setCookie } from "@/lib/cookies";
-import { ROLE, ROLE_HOME } from "@/config/role.config";
+import { getCookie } from "@/lib/cookies";
+import { ROLE_HOME } from "@/config/role.config";
 import { getLocalStorage, setLocalStorage } from "@/lib/localStorage";
-import { setPerson } from "@/lib/eventDay";
+import { applyLogin } from "@/lib/masterId";
 import LoginSnowman from "@/components/season/LoginSnowman";
 
 const LoginForm = () => {
@@ -73,26 +73,15 @@ const LoginForm = () => {
       throw new Error("Invalid response from server");
     }
 
-    setLocalStorage("token", user.token)
+    await applyLogin(user);
     sessionStorage.removeItem("noticesLater"); // a new login shows unread circulars again
-    setCookie("userId", user.id);
-    setLocalStorage("userName", user.username);
-    setPerson(user); // birthday and gender, for the event days
-    setCookie("role", user.role);
-    if(user.role ===ROLE.SUPER_ADMIN){
-      let resp = await apiRequest({
-      url: API_ENDPOINTS.GET_COMPANIES,
-      method: "GET",
-    });
-      setCookie("companyId",resp?.data?.[0]?.companyId);
-    }
     toast.success("Login successful");
 
     const token = getLocalStorage("token");
     const role = getCookie("role");
 
     if (token) {
-    if (user.consent_required === true) {
+    if (user.consent_required === true && user.role !== "master") {
       setLocalStorage("consent_accepted", "false");
       router.replace("/consent");
     } else {

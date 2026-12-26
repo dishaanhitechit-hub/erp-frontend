@@ -53,6 +53,15 @@ export const apiRequest = async ({
   if (!res.ok) {
     if (res.status === 401 && requireAuth && typeof window !== "undefined") {
       const alreadyOnLogin = window.location.pathname === "/login";
+      // answer to a call made before this browser changed login (another tab, or a Master ID
+      // entering / leaving an account): the login in use now is not the one that ended
+      const now = getLocalStorage("token");
+      if (now && now !== token) return;
+      // Master ID inside someone's account: the visit is over, not the master's own login
+      if (getLocalStorage("masterVisit")) {
+        import("./masterId").then((m) => m.backToUserList("Your time inside that account is over. Enter it again to continue."));
+        return;
+      }
       if (!alreadyOnLogin) {
         const msg = result?.message || result?.msg || "You have been logged out. Please sign in again.";
         clearAuthCookies();
@@ -67,7 +76,8 @@ export const apiRequest = async ({
     }
     if (res.status === 403 && typeof window !== "undefined") {
       import("sonner").then(({ toast }) => {
-        toast.error("You don't have permission to perform this action");
+        const inside = getLocalStorage("masterVisit"); // Master ID: the server says what is blocked inside
+        toast.error((inside && result?.message) || "You don't have permission to perform this action");
       });
     }
     announceAction(method, url, false);

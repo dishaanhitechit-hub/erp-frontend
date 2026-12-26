@@ -5,6 +5,7 @@ import DateYearAutofill from "@/components/common/DateYearAutofill";
 import GuestMask from "@/components/common/GuestMask";
 import SeasonRoot from "@/components/season/SeasonRoot";
 import EventRoot from "@/components/season/EventRoot";
+import MasterBar from "@/components/master-id/MasterBar";
 import SeasonBoot from "@/components/season/SeasonBoot";
 import "./globals.css";
 import "./erp-theme.css";
@@ -23,6 +24,7 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-full flex flex-col">
       <SeasonBoot />
+      <MasterBar />
       <CommRoot>{children}</CommRoot>
       <Toaster richColors position="top-center" />
       <DateYearAutofill />

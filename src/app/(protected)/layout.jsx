@@ -11,6 +11,7 @@ import QuickTaskFab from "@/components/mis/QuickTaskFab";
 import TaskClockGuard from "@/components/mis/TaskClockGuard";
 import TaskAlerts from "@/components/mis/task/TaskAlerts";
 // CommProvider + CallPopup live in the root layout (CommRoot) so calls survive navigation
+import { isVisiting } from "@/lib/masterId";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import SplitWorkspace from "@/components/split-view/SplitWorkspace";
@@ -79,9 +80,9 @@ export default function ProtectedLayout({ children }) {
         {!inPane && <QuickTaskFab />}
         {/* task clock vs working hours: overtime question + end-of-day reminder */}
         {!inPane && <TaskClockGuard />}
-        {!inPane && <TaskAlerts />}
+        {!inPane && !isVisiting() && <TaskAlerts />}
         {/* new HR circulars and notices, until read */}
-        {!inPane && <NoticePopup />}
+        {!inPane && !isVisiting() && <NoticePopup />}
         {inPane && (
           <Suspense fallback={null}>
             <PaneBridge />

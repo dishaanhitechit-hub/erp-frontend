@@ -31,6 +31,7 @@ import SeasonControls from "@/components/season/SeasonControls";
 import SeasonGreeting from "@/components/season/SeasonGreeting";
 import { EventNavControls, EventNavFlags } from "@/components/season/EventNav";
 import { setPerson } from "@/lib/eventDay";
+import { logoutHeaders } from "@/lib/masterId";
 
 function NavTooltip({ label, children }) {
   return (
@@ -181,6 +182,7 @@ export default function AppNavbar() {
       await apiRequest({
         url: API_ENDPOINTS.LOGOUT,
         method: "POST",
+        headers: logoutHeaders(),
       });
     } catch {
       // Proceed with local logout even if backend call fails
