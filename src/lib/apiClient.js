@@ -4,6 +4,8 @@ import { clearAuthCookies } from "@/lib/cookies";
 import { getLocalStorage } from "./localStorage";
 import { announceAction, notifyDataChanged } from "./dataSync";
 
+let signingOut = false; // cleared by the full page load that opens the login page
+
 const getAuth = () => {
   if (typeof window === "undefined") return {};
   return {
@@ -63,6 +65,9 @@ export const apiRequest = async ({
         return;
       }
       if (!alreadyOnLogin) {
+        // several requests of one page fail together: one message, one redirect
+        if (signingOut) return;
+        signingOut = true;
         const msg = result?.message || result?.msg || "You have been logged out. Please sign in again.";
         clearAuthCookies();
         import("sonner").then(({ toast }) => {
@@ -82,6 +87,8 @@ export const apiRequest = async ({
     }
     announceAction(method, url, false);
     let msg = result?.message || result?.msg;
+    // refused by the server's request limit, before the ERP saw it (deploy/nginx/erp-limits.sh)
+    if (!msg && res.status === 429) msg = "Too many requests. Please wait a few seconds and try again.";
     const err = new Error(msg || "API Error");
     err.status = res.status;          // e.g. 409 needsOvertime from the MIS task clock
     err.data = result?.data;

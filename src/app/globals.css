@@ -515,10 +515,3 @@ html[data-event] .edox-splash[data-scene="board"].edox-leave { animation-name: e
 }
 .edox-wish-line { max-width: 34ch; margin-top: 8px; padding: 0 12px; text-align: center; text-wrap: balance; font-size: 15px; line-height: 1.4; color: var(--ev-ink); animation: edox-fade .5s 1.3s ease-out both; }
 @media (prefers-reduced-motion: reduce) { html[data-event] .edox-splash.edox-leave { animation: edox-out .2s forwards; } .edox-wish, .edox-wish-line, html[data-event] .edox-splash .edox-word { animation: none; opacity: 1; } }
-
-/* Master ID: room for the "You are viewing as" bar (components/master-id/MasterBar) */
-@media not print {
-  html[data-master-visit] body { padding-top: 34px; }
-  html[data-master-visit] .h-screen { height: calc(100vh - 34px); }
-  html[data-master-visit] .min-h-screen { min-height: calc(100vh - 34px); }
-}

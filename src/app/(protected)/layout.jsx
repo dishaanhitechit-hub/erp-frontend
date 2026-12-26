@@ -43,7 +43,7 @@ export default function ProtectedLayout({ children }) {
 
           {/* NAVBAR (AUTO HEIGHT) */}
           {!inPane && (
-            <div className="w-full bg-white z-50" data-enter="native">
+            <div data-app-top className="w-full bg-white z-50" data-enter="native">
               <AppNavbar />
             </div>
           )}
