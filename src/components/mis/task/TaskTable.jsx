@@ -3,8 +3,8 @@
 // The task list: one line per task, coloured by priority, with Start / Finish / Assign Next on every line.
 // Rows come from /mis/tasks (lists) or /mis/tasks/my-dashboard. In a team task the buttons move my own part.
 
-import { useEffect, useState } from "react";
-import { Check, Play, UserPlus } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Play, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import SearchableSelect from "@/components/common/SearchableSelect";
 import { Btn, HrDialog, Notice } from "@/components/hr/common/HrKit";
@@ -13,6 +13,9 @@ import { CATEGORY_LABEL, PRIORITY_ROW, fmtDate, loadTeamUsers, misTaskApi, start
 const OPEN = ["To Do", "Pending", "In Progress", "On Hold"];
 const cell = "border border-[#b5b5b5] px-2 py-1.5 align-middle";
 const area = "w-full border border-[#8f8f8f] rounded-sm px-2 py-1 text-sm bg-white outline-none focus:border-blue-700";
+
+// columns of grouped tables, so that tables below each other line up; the description takes the rest
+const WIDTHS = [125, undefined, 105, 98, 134, 166, 128, 272];
 
 /** My own work in this task: { status, waiting }, or null when somebody else does it. */
 const myWork = (t, myId) => {
@@ -135,8 +138,14 @@ function Status({ t, work }) {
   return <span className={s === "In Progress" ? "font-semibold text-[#1f3864]" : s === "Done" ? "font-semibold text-[#006100]" : ""}>{shown}</span>;
 }
 
-/** readOnly = somebody else's list: no buttons. */
-export default function TaskTable({ rows, myId, openId, onOpen, readOnly = false, empty = "No tasks here" }) {
+/**
+ *   readOnly — somebody else's list: no buttons
+ *   groups   — instead of rows: [{ key, label, rows, folded?, limit?, empty?, tone? }], each under its own heading line.
+ *              folded = closed at first · limit = lines before "Show all" · empty = text when it has no rows (else it is left out)
+ */
+export default function TaskTable({ rows = [], groups, myId, openId, onOpen, readOnly = false, empty = "No tasks here", legend = true }) {
+  const [fold, setFold] = useState({});               // { group key: closed? } as clicked
+  const [full, setFull] = useState({});               // { group key: true } all lines shown
   const [dialog, setDialog] = useState(null);         // { kind, task, work }
   const [busy, setBusy] = useState(null);
   const close = () => setDialog(null);
@@ -151,66 +160,95 @@ export default function TaskTable({ rows, myId, openId, onOpen, readOnly = false
   };
 
   const heads = ["Site Name", "Task Description", "Assigned By", "Task Type", "Start Date & Time", "Completion Date & Time", "Status", ...(readOnly ? [] : ["Action"])];
+  const shown = groups?.filter((g) => g.rows.length || g.empty);
+
+  const line = (t, i, group = "") => {
+    const work = myWork(t, myId);
+    const s = work?.status || t.status;
+    const over = s === "Done" || s === "Closed" || t.status === "Done" || t.status === "Cancelled";
+    const colour = PRIORITY_ROW[t.priority] || PRIORITY_ROW.Scheduled;
+    const started = s === "In Progress" || s === "On Hold";
+    const turn = work?.waiting ? `It is with ${t.withName || "someone else"} now` : undefined;
+    const doneAt = t.isTeam && t.myPartCompletedAt && s === "Done" ? t.myPartCompletedAt : t.completedAt;
+    return (
+      <tr key={`${group}${t.id ? `t${t.id}` : `p${t.seriesId}-${i}`}`} tabIndex={t.id ? 0 : undefined}
+        onClick={() => t.id && onOpen(t.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && t.id && onOpen(t.id)}
+        className={`${t.id ? "cursor-pointer hover:brightness-95" : ""} ${over ? "bg-white text-gray-600" : colour.row} ${t.id && t.id === openId ? "outline-2 -outline-offset-2 outline-[#4d8ea3]" : ""}`}>
+        <td className={`${cell} border-l-[6px] ${colour.edge}`}>
+          {t.projectName || t.projectCode || "Company"}
+          {t.projectName && <div className="text-[11px] text-gray-600">{t.projectCode}</div>}
+        </td>
+        <td className={`${cell} min-w-[240px] max-w-[440px]`}>
+          <div className={`font-semibold text-[14px] break-words ${t.status === "Cancelled" ? "line-through" : "text-black"}`}>{t.title}</div>
+          {(t.part || t.description) && <div className="text-[12px] text-gray-700 line-clamp-2 break-words">{t.part ? `My part: ${t.part}` : t.description}</div>}
+        </td>
+        <td className={cell}>{t.category === "solo" ? "Self" : t.assignedByName || "-"}</td>
+        <td className={cell}>{CATEGORY_LABEL[t.category]}{t.taskType && <div className="text-[11px] text-gray-600">{t.taskType}</div>}</td>
+        <td className={cell}>{t.startedAt ? <When iso={t.startedAt} note="Started" /> : <When date={t.startDate} time={t.startTime} note="Planned" />}</td>
+        <td className={cell}>{s === "Done" && doneAt ? <When iso={doneAt} note="Finished" tone="text-[#006100]" />
+          : <When date={t.dueDate} time={t.dueTime} note={t.isOverdue ? "Overdue" : "Due"} tone={t.isOverdue ? "text-red-700 font-semibold" : ""} />}</td>
+        <td className={cell}><Status t={t} work={work} /></td>
+        {!readOnly && (
+          <td className={`${cell} w-[270px]`} onClick={(e) => e.stopPropagation()}>
+            {!work ? <span className="text-[12px] text-gray-600">{t.planned ? "Comes on its day" : over ? "-" : t.isTeam ? "With the team" : `With ${t.ownerName || "someone else"}`}</span>
+              : over || !OPEN.includes(s) ? <span className="text-[12px] text-gray-600">-</span> : (
+                <div className="flex gap-1.5">
+                  <RowButton icon={Play} label={s === "On Hold" ? "Resume" : "Start"} tone="bg-[#a9d18e] border-[#6a9a4b]"
+                    disabled={s === "In Progress" || !!turn || busy === t.id} title={turn || (s === "In Progress" ? "Already started" : "Start the work")} onClick={() => start(t)} />
+                  <RowButton icon={Check} label="Finish" tone="bg-[#7fc3d4] border-[#4d8ea3]" disabled={!started}
+                    title={started ? "The work is finished" : turn || "Press Start first"} onClick={() => setDialog({ kind: "finish", task: t })} />
+                  <RowButton icon={UserPlus} label="Assign Next" tone="bg-[#f4d47c] border-[#b38f2a]"
+                    title="Give the work to the next person" onClick={() => setDialog({ kind: "next", task: t, work })} />
+                </div>
+              )}
+          </td>
+        )}
+      </tr>
+    );
+  };
+
   return (
     <div className="bg-white">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1080px] border-collapse text-[13px]">
+        <table className={`w-full border-collapse text-[13px] ${groups ? "min-w-[1200px] table-fixed" : "min-w-[1080px]"}`}>
+          {groups && <colgroup>{WIDTHS.slice(0, heads.length).map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>}
           <thead className="bg-[#d9d9d9]"><tr>{heads.map((h) => <th key={h} className="border border-[#b5b5b5] px-2 py-1.5 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
           <tbody>
-            {!rows.length && <tr><td colSpan={heads.length} className={`${cell} py-8 text-center text-gray-600`}>{empty}</td></tr>}
-            {rows.map((t, i) => {
-              const work = myWork(t, myId);
-              const s = work?.status || t.status;
-              const over = s === "Done" || s === "Closed" || t.status === "Done" || t.status === "Cancelled";
-              const colour = PRIORITY_ROW[t.priority] || PRIORITY_ROW.Scheduled;
-              const started = s === "In Progress" || s === "On Hold";
-              const turn = work?.waiting ? `It is with ${t.withName || "someone else"} now` : undefined;
-              const doneAt = t.isTeam && t.myPartCompletedAt && s === "Done" ? t.myPartCompletedAt : t.completedAt;
+            {!(shown || rows).length && <tr><td colSpan={heads.length} className={`${cell} py-8 text-center text-gray-600`}>{empty}</td></tr>}
+            {!shown && rows.map((t, i) => line(t, i))}
+            {shown?.map((g) => {
+              const closed = fold[g.key] ?? !!g.folded;
+              const part = !full[g.key] && g.limit && g.rows.length > g.limit ? g.rows.slice(0, g.limit) : g.rows;
+              const Arrow = closed ? ChevronRight : ChevronDown;
               return (
-                <tr key={t.id ? `t${t.id}` : `p${t.seriesId}-${i}`} tabIndex={t.id ? 0 : undefined}
-                  onClick={() => t.id && onOpen(t.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && t.id && onOpen(t.id)}
-                  className={`${t.id ? "cursor-pointer hover:brightness-95" : ""} ${over ? "bg-white text-gray-600" : colour.row} ${t.id && t.id === openId ? "outline-2 -outline-offset-2 outline-[#4d8ea3]" : ""}`}>
-                  <td className={`${cell} border-l-[6px] ${colour.edge}`}>
-                    {t.projectName || t.projectCode || "Company"}
-                    {t.projectName && <div className="text-[11px] text-gray-600">{t.projectCode}</div>}
-                  </td>
-                  <td className={`${cell} min-w-[240px] max-w-[440px]`}>
-                    <div className={`font-semibold text-[14px] break-words ${t.status === "Cancelled" ? "line-through" : "text-black"}`}>{t.title}</div>
-                    {(t.part || t.description) && <div className="text-[12px] text-gray-700 line-clamp-2 break-words">{t.part ? `My part: ${t.part}` : t.description}</div>}
-                  </td>
-                  <td className={cell}>{t.category === "solo" ? "Self" : t.assignedByName || "-"}</td>
-                  <td className={cell}>{CATEGORY_LABEL[t.category]}{t.taskType && <div className="text-[11px] text-gray-600">{t.taskType}</div>}</td>
-                  <td className={cell}>{t.startedAt ? <When iso={t.startedAt} note="Started" /> : <When date={t.startDate} time={t.startTime} note="Planned" />}</td>
-                  <td className={cell}>{s === "Done" && doneAt ? <When iso={doneAt} note="Finished" tone="text-[#006100]" />
-                    : <When date={t.dueDate} time={t.dueTime} note={t.isOverdue ? "Overdue" : "Due"} tone={t.isOverdue ? "text-red-700 font-semibold" : ""} />}</td>
-                  <td className={cell}><Status t={t} work={work} /></td>
-                  {!readOnly && (
-                    <td className={`${cell} w-[270px]`} onClick={(e) => e.stopPropagation()}>
-                      {!work ? <span className="text-[12px] text-gray-600">{t.planned ? "Comes on its day" : over ? "-" : t.isTeam ? "With the team" : `With ${t.ownerName || "someone else"}`}</span>
-                        : over || !OPEN.includes(s) ? <span className="text-[12px] text-gray-600">-</span> : (
-                          <div className="flex gap-1.5">
-                            <RowButton icon={Play} label={s === "On Hold" ? "Resume" : "Start"} tone="bg-[#a9d18e] border-[#6a9a4b]"
-                              disabled={s === "In Progress" || !!turn || busy === t.id} title={turn || (s === "In Progress" ? "Already started" : "Start the work")} onClick={() => start(t)} />
-                            <RowButton icon={Check} label="Finish" tone="bg-[#7fc3d4] border-[#4d8ea3]" disabled={!started}
-                              title={started ? "The work is finished" : turn || "Press Start first"} onClick={() => setDialog({ kind: "finish", task: t })} />
-                            <RowButton icon={UserPlus} label="Assign Next" tone="bg-[#f4d47c] border-[#b38f2a]"
-                              title="Give the work to the next person" onClick={() => setDialog({ kind: "next", task: t, work })} />
-                          </div>
-                        )}
-                    </td>
+                <Fragment key={g.key}>
+                  <tr>
+                    <th colSpan={heads.length} scope="colgroup" className="border border-[#b5b5b5] bg-[#f2f2f2] p-0 text-left">
+                      <button type="button" aria-expanded={!closed} onClick={() => setFold((f) => ({ ...f, [g.key]: !closed }))}
+                        className={`flex w-full items-center gap-1 px-2 py-1 text-[13px] font-semibold hover:bg-[#e6e6e6] ${g.tone || ""}`}>
+                        <Arrow size={15} aria-hidden /> {g.label} <span className="font-normal tabular-nums">({g.rows.length})</span>
+                      </button>
+                    </th>
+                  </tr>
+                  {!closed && !g.rows.length && <tr><td colSpan={heads.length} className={`${cell} py-3 text-center text-gray-600`}>{g.empty}</td></tr>}
+                  {!closed && part.map((t, i) => line(t, i, `${g.key}-`))}
+                  {!closed && part.length < g.rows.length && (
+                    <tr><td colSpan={heads.length} className={cell}>
+                      <button type="button" onClick={() => setFull((f) => ({ ...f, [g.key]: true }))} className="text-[13px] text-blue-800 hover:underline">Show all {g.rows.length}</button>
+                    </td></tr>
                   )}
-                </tr>
+                </Fragment>
               );
             })}
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap gap-4 border border-t-0 border-[#b5b5b5] px-2 py-1 text-[12px] text-gray-700">
+      {legend && <div className="flex flex-wrap gap-4 border border-t-0 border-[#b5b5b5] px-2 py-1 text-[12px] text-gray-700">
         <span>Priority:</span>
         {Object.entries(PRIORITY_ROW).map(([p, c]) => (
           <span key={p} className="inline-flex items-center gap-1.5"><i className={`inline-block w-7 h-3.5 border border-[#b5b5b5] border-l-[6px] ${c.edge} ${c.row}`} aria-hidden />{p}</span>
         ))}
-      </div>
+      </div>}
       {dialog?.kind === "finish" && <FinishDialog task={dialog.task} onClose={close} onDone={close} />}
       {dialog?.kind === "next" && <NextDialog task={dialog.task} work={dialog.work} myId={myId} onClose={close} onDone={close} />}
     </div>

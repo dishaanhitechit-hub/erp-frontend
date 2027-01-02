@@ -114,6 +114,7 @@ export const misTaskApi = {
     mutate({ url: `${T.LIST}/reopen-requests/${rid}/decide`, method: "POST", data: clean({ approve, note }) }),
   // dashboards + notifications
   myDashboard: (params) => apiRequest({ url: T.MY_DASHBOARD, params: clean(params) }),
+  myDays: (params) => apiRequest({ url: T.MY_DAYS, params: clean(params) }),
   people: (params) => apiRequest({ url: T.PEOPLE, params: clean(params) }),
   // calendar: everything dated; entries = events, meetings, notices
   calendar: (params) => apiRequest({ url: T.CALENDAR, params: clean(params) }),
@@ -230,6 +231,51 @@ export const fmtSchedule = (s) => {
   if (s.startDate && s.startDate === s.dueDate) return s.dueTime ? `${a} to ${s.dueTime}` : a;
   return `${a} to ${fmtDateTimeParts(s.dueDate, s.dueTime)}`;
 };
+
+// ── one person's tasks by day (rows of my-dashboard / my-days; days are "YYYY-MM-DD") ──
+/** Scheduled for that day, or finished on it. Running work without a date belongs to today. */
+const isOnDay = (t, day, today) => {
+  if (t.completedOn === day) return true;
+  const from = t.startDate || t.dueDate, to = t.dueDate || t.startDate;
+  if (!from) return day === today && t.status === "In Progress";
+  return from <= day && day <= to && !(t.completedOn && t.completedOn < day);
+};
+
+// unfinished first, work of that day before later work, then by the hour it starts (or is due), Immediate, nearest due date
+const dayOrder = (day, today) => (t) => {
+  const time = t.startDate === day && t.startTime ? t.startTime : t.dueDate === day && t.dueTime ? t.dueTime : "99";
+  return `${t.status === "Done" ? 1 : 0}${isOnDay(t, day, today) ? 0 : 1}${time}${t.priority === "Immediate" ? 0 : 1}${t.dueDate || "9999"}`;
+};
+const sortBy = (rows, key) => [...rows].sort((a, b) => key(a).localeCompare(key(b)));
+
+/**
+ * The tasks of one day: what was already scheduled, then what was newly added or assigned.
+ * New = it came on that day (for a coming day: it came today). A repeating task is never new: it was planned before.
+ */
+export function tasksOfDay(rows, day, today) {
+  const came = day < today ? day : today;
+  const isNew = (t) => t.addedOn === came && !t.seriesId;
+  return {
+    scheduled: sortBy(rows.filter((t) => !isNew(t) && isOnDay(t, day, today)), dayOrder(day, today)),
+    added: sortBy(rows.filter((t) => isNew(t) && (day === came || isOnDay(t, day, today))), dayOrder(day, today)),
+  };
+}
+
+/** Everything that is in none of the days already shown, each task once. */
+export function otherTasks(rows, today, shown) {
+  const seen = new Set(shown), out = { overdue: [], later: [], noDate: [], finished: [] }, series = new Set();
+  const near = (t) => `${t.startDate || t.dueDate || "9999"}${t.startTime || t.dueTime || "99"}`;
+  sortBy(rows, near).forEach((t) => {
+    if (seen.has(t)) return;
+    if (t.status === "Done") out.finished.push(t);
+    else if (t.isOverdue) out.overdue.push(t);
+    else if (!t.startDate && !t.dueDate) out.noDate.push(t);
+    else if (!t.planned) out.later.push(t);
+    else if (!series.has(t.seriesId)) { series.add(t.seriesId); out.later.push(t); }      // a repeating task: only its next date
+  });
+  out.finished.reverse();
+  return out;
+}
 
 export const CATEGORY_LABEL = { solo: "Solo", team: "Team", org: "Organisation" };
 

@@ -28,7 +28,7 @@ import { GuideHelpButton, GuideTour } from "@/components/mis/guide/Guide";
 import { HINTS } from "@/config/guideContent";
 import {
   misTaskApi, startClock, TASK_STATUSES, TASK_PRIORITIES, PRIORITY_STYLE, PART_STYLE, TASKS_CHANGED, CATEGORY_LABEL,
-  currentProject, doneBand, fmtDateTimeParts, stampFetched,
+  currentProject, doneBand, emitTasksChanged, fmtDateTimeParts, stampFetched,
 } from "@/lib/misTasks";
 
 const PER_PAGE = 50;
@@ -89,7 +89,7 @@ const writePref = (k, v) => { try { sessionStorage.setItem(k, v); } catch {} };
 const Frame = ({ bare, children }) => <div role={bare ? undefined : "tabpanel"} className={`space-y-2 ${bare ? "" : "pt-2"}`}>{children}</div>;
 
 /**
- * The whole Self Task screen. Reused by My Profile with lockScope="mine".
+ * The whole Self Task screen. Reused by the Dashboard (My Tasks tab) with lockScope="dashboard".
  *   lockScope — show only that scope (no scope tabs)
  *   compact   — hide KPI cards
  */
@@ -336,7 +336,7 @@ export default function SelfTaskView({ lockScope = null, compact = false }) {
         <div className="ml-auto flex flex-wrap items-center gap-1.5 pb-1.5">
           {!daily && <Btn kind="plain" aria-pressed={more} onClick={toggleMore}>{more ? "Hide Details" : "Scores & Details"}</Btn>}
           {!daily && more && <Btn kind="plain" onClick={() => changeView(view === "board" ? "list" : "board")}>{view === "board" ? "List View" : "Board View"}</Btn>}
-          <Btn kind="plain" onClick={load} loading={loading}>Refresh</Btn>
+          <Btn kind="plain" onClick={emitTasksChanged} loading={loading}>Refresh</Btn>
           <GuideHelpButton screen="tasks" />
           {!compact && <>
             <Btn kind="primary" data-shortcut="create" title="Your own work" onClick={() => openCreate("solo")}>+ Solo Task</Btn>

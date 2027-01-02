@@ -11,6 +11,9 @@ import AuthImage from "@/components/common/AuthImage";
 import DriveConnectCard from "@/components/edox-drive/DriveConnectCard";
 import ProfilePictureUploadModal from "@/components/common/ProfilePictureUploadModal";
 import SelfTaskView from "@/components/mis/SelfTaskView";
+import TaskDetailSheet from "@/components/mis/TaskDetailSheet";
+import TaskFormDialog from "@/components/mis/TaskFormDialog";
+import { DashboardWorks } from "@/components/mis/task/MyTaskDashboard";
 import AgendaDetailSheet from "@/components/mis/followup/AgendaDetailSheet";
 import { ListTable } from "@/components/mis/followup/FollowupBoardView";
 import ScoreCard, { GradePill } from "@/components/hr/performance/ScoreCard";
@@ -27,7 +30,7 @@ import { isPathAllowed } from "@/lib/projectSelect";
 import ProjectSelectPopup from "@/components/common/ProjectSelectPopup";
 import TaskClockGuard from "@/components/mis/TaskClockGuard";
 import { followupApi } from "@/lib/misFollowups";
-import { TASKS_CHANGED, fmtDate } from "@/lib/misTasks";
+import { TASKS_CHANGED, emitTasksChanged, fmtDate, misTaskApi } from "@/lib/misTasks";
 import DashboardNotices from "@/components/hr/notices/DashboardNotices";
 import NoticePopup from "@/components/hr/notices/NoticePopup";
 import { EventNavControls, EventWish } from "@/components/season/EventNav";
@@ -139,6 +142,24 @@ function Overview({ me }) {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Works (Tasks) of the Dashboard tab: today on top; a line opens the task here. */
+function Works({ onOpenTasks }) {
+  const [openId, setOpenId] = useState(null);
+  const [edit, setEdit] = useState(null);             // { task, access }
+  const change = (task) => {
+    setOpenId(null);
+    misTaskApi.access().then((r) => setEdit({ task, access: r?.data || {} })).catch((e) => toast.error(e?.message || "Could not open the task"));
+  };
+  return (
+    <Card title="Works (Tasks)" bodyClass=""
+      right={<button type="button" onClick={onOpenTasks} className="text-[11px] font-semibold text-white underline">My Tasks and calendar →</button>}>
+      <DashboardWorks openId={openId} onOpenTask={setOpenId} />
+      <TaskDetailSheet open={!!openId} taskId={openId} onClose={() => setOpenId(null)} onEdit={change} onChanged={emitTasksChanged} />
+      <TaskFormDialog open={!!edit} task={edit?.task} access={edit?.access} onClose={() => setEdit(null)} onSaved={emitTasksChanged} />
+    </Card>
   );
 }
 
@@ -353,10 +374,11 @@ function ProfileBody({ me, score, tab, changeTab, onPhoto }) {
       </div>
 
       {tab === "overview" && <DashboardNotices />}
+      {tab === "overview" && <Works onOpenTasks={() => changeTab("tasks")} />}
       {tab === "overview" && <DashboardOverview score={score} onOpenTasks={() => changeTab("tasks")} onOpenPerformance={() => changeTab("performance")} />}
       {tab === "profile" && <DriveConnectCard />}
       {tab === "profile" && <Overview me={me} />}
-      {tab === "tasks" && <SelfTaskView lockScope="my_all" />}
+      {tab === "tasks" && <SelfTaskView lockScope="dashboard" />}
       {tab === "followups" && <MyFollowups />}
       {tab === "performance" && <MyPerformance />}
     </div>

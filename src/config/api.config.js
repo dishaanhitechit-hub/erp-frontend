@@ -1215,6 +1215,7 @@ export const API_ENDPOINTS = {
       OWNERS:     "/mis/tasks/owners",           // GET
       DAILY:      "/mis/tasks/daily-report",     // GET ?date &userId=<id>|all &open=1 · POST add a row (creates a task) · /meta GET
       MY_DASHBOARD: "/mis/tasks/my-dashboard",   // GET ?userId (me, or someone below me) &projectCode
+      MY_DAYS:    "/mis/tasks/my-days",          // GET ?from &to (max 62 days) &userId &projectCode — tasks scheduled, given or finished then
       PEOPLE:     "/mis/tasks/people",           // GET ?projectCode &days — superiors: per person / project / team
       CALENDAR:   "/mis/tasks/calendar",         // GET ?from &to &userId · /entries POST · /entries/:id GET|PUT|DELETE (?date = only that date)
       ALERTS:     "/mis/tasks/alerts",           // GET unread task notifications · /read POST { ids }
