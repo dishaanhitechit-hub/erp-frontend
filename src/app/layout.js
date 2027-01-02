@@ -2,6 +2,7 @@ import { APP_FONT, APP_FONT_MONO, EVENT_FONT, HEADING_FONT } from "@/config/font
 import { Toaster } from "@/components/ui/sonner";
 import CommRoot from "@/components/communication/CommRoot";
 import DateYearAutofill from "@/components/common/DateYearAutofill";
+import UploadStartFolder from "@/components/common/UploadStartFolder";
 import GuestMask from "@/components/common/GuestMask";
 import SeasonRoot from "@/components/season/SeasonRoot";
 import EventRoot from "@/components/season/EventRoot";
@@ -28,6 +29,7 @@ export default function RootLayout({ children }) {
       <CommRoot>{children}</CommRoot>
       <Toaster richColors position="top-center" />
       <DateYearAutofill />
+      <UploadStartFolder />
       <GuestMask />
       <SeasonRoot />
       <EventRoot />
