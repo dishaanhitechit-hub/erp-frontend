@@ -30,7 +30,7 @@ export default function FinanceAskPanel() {
           </div>
           <div className="flex-1 overflow-y-auto p-4"><FinanceAsk autoFocus={open} /></div>
           <p className="border-t border-gray-200 px-4 py-2 text-[11px] text-gray-500">
-            AI only reads your question. The figures come from the ERP, for the projects you have permission to see.
+            The figures come from the ERP, for the projects you have permission to see.
           </p>
         </aside>
       )}

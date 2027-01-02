@@ -2,17 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, Send } from "lucide-react";
+import { FileSpreadsheet, Loader2, Send } from "lucide-react";
 import { API_ENDPOINTS } from "@/config/api.config";
 import { apiRequest } from "@/lib/apiClient";
 import { docRoute, fmtAmt, fmtDate, formatWorkflowStatus } from "@/components/master/traceability/wbUtils";
 
 const EXAMPLES = [
-  ["Ask", ["Total sales this month", "Top 10 vendors by purchase this financial year", "Diesel expense month wise"]],
-  ["Reconcile", ["Reconcile vendors with the ledger", "Does our bank match with the ERP?", "Are the books correct?"]],
-  ["Understand", ["Why did purchase change last month?", "Which project is in loss?", "Vendor invoices unpaid for more than 60 days",
-    "Are any purchase bills entered twice?"]],
+  ["Think", ["How is the company doing?", "Can we pay all vendors now?", "What is wrong in our accounts?", "Why did profit change last month?"]],
+  ["Reconcile", ["Reconcile vendors with the ledger", "Reconcile GST of purchase bills", "Does our bank match with the ERP?"]],
+  ["Ask", ["Top 10 vendors by purchase this financial year", "Vendor invoices unpaid for more than 60 days", "Which project is in loss?"]],
 ];
+
+// the rows of the B2B sheet of a GSTR-2B Excel; the server reads and matches them
+async function readB2b(file) {
+  const XLSX = await import("xlsx");
+  const book = XLSX.read(await file.arrayBuffer());
+  const name = book.SheetNames.find((n) => n.trim().toUpperCase() === "B2B");
+  if (!name) throw new Error("This file has no B2B sheet. Please choose the GSTR-2B Excel downloaded from the GST portal.");
+  return XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, defval: null, blankrows: false });
+}
 
 function documentHref(row) {
   if (row.href) return row.href;
@@ -124,6 +132,40 @@ function Answer({ answer }) {
   );
 }
 
+function Points({ title, items }) {
+  if (!items?.length) return null;
+  return (
+    <div>
+      <p className="font-medium">{title}</p>
+      <ul className="list-disc space-y-0.5 pl-4">{items.map((t) => <li key={t}>{t}</li>)}</ul>
+    </div>
+  );
+}
+
+/** The whole answer: what it all means first, then each report behind it. */
+function FullAnswer({ answer }) {
+  const { advice, parts } = answer;
+  return (
+    <div className="space-y-4">
+      {advice && (
+        <section className="space-y-2 rounded-md border border-gray-300 bg-white px-3 py-2.5 text-[12.5px] text-gray-800">
+          <p className="text-[12px] font-semibold text-[#144664]">What the AI says</p>
+          {advice.answer && <p>{advice.answer}</p>}
+          <Points title="Reasons" items={advice.reasons} />
+          <Points title="What to do" items={advice.actions} />
+          <p className="text-[11px] text-gray-500">Written by AI from the figures below, which it got with the names hidden. Please check before you act.</p>
+        </section>
+      )}
+      {parts && answer.findings.length > 0 && (
+        <ul className="list-disc space-y-0.5 pl-4 text-[13px] font-medium text-gray-900">
+          {answer.findings.map((f) => <li key={f}>{f}</li>)}
+        </ul>
+      )}
+      {parts ? parts.map((p, i) => <Answer key={i} answer={p} />) : <Answer answer={answer} />}
+    </div>
+  );
+}
+
 /** Ask a finance question in plain words; the answer comes from the ERP database (POST /ai/finance/ask). */
 export default function FinanceAsk({ autoFocus = false }) {
   const [question, setQuestion] = useState("");
@@ -137,22 +179,34 @@ export default function FinanceAsk({ autoFocus = false }) {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
 
-  const ask = async (text) => {
-    const q = text.trim();
-    if (!q || loading) return;
-    setQuestion(q);
-    setAsked(q);
+  // label: shown as "You asked"; request: gives the body to send
+  const run = async (label, url, request) => {
+    if (loading) return;
+    setAsked(label);
     setAnswer(null);
     setError("");
     setLoading(true);
     try {
-      const r = await apiRequest({ url: API_ENDPOINTS.AI.FINANCE_ASK, method: "POST", data: { question: q } });
+      const r = await apiRequest({ url, method: "POST", data: await request() });
       if (r?.data) setAnswer(r.data);
     } catch (err) {
       setError(err?.message || "Could not get an answer");
     } finally {
       setLoading(false);
     }
+  };
+
+  const ask = (text) => {
+    const q = text.trim();
+    if (!q || loading) return;
+    setQuestion(q);
+    run(q, API_ENDPOINTS.AI.FINANCE_ASK, () => ({ question: q }));
+  };
+
+  const matchFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // the same file can be chosen again
+    if (file) run(`Match ${file.name}`, API_ENDPOINTS.AI.FINANCE_GSTR2B, async () => ({ b2b: await readB2b(file) }));
   };
 
   // not a <form>: the box is also shown on pages that are one themselves
@@ -180,11 +234,16 @@ export default function FinanceAsk({ autoFocus = false }) {
         </button>
       </div>
 
+      <label className={`inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-[12px] text-[#144664] focus-within:ring-2 focus-within:ring-[#6d9dc5]/40 ${loading ? "opacity-50" : "cursor-pointer hover:bg-[#f0f6ff]"}`}>
+        <FileSpreadsheet size={14} /> Match GSTR-2B file
+        <input type="file" accept=".xlsx,.xls" disabled={loading} onChange={matchFile} className="sr-only" />
+      </label>
+
       <div aria-live="polite" className="space-y-2">
         {asked && <p className="text-[11.5px] text-gray-500">You asked: {asked}</p>}
         {loading && <p className="text-[12.5px] text-gray-600">Checking the records…</p>}
         {error && <p className="text-[12.5px] text-red-600">{error}</p>}
-        {answer && <Answer answer={answer} />}
+        {answer && <FullAnswer answer={answer} />}
       </div>
 
       {!asked && (

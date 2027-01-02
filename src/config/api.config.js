@@ -1199,6 +1199,7 @@ export const API_ENDPOINTS = {
 
   AI: {
     FINANCE_ASK:           "/ai/finance/ask",           // POST { question } — plain words → rows from the finance tables
+    FINANCE_GSTR2B:        "/ai/finance/gstr2b",        // POST { b2b: rows of the B2B sheet } — GSTR-2B against purchase bills, nothing is saved
     INSIGHTS_PROJECT:      "/ai/insights/project",      // POST { project_code }
   },
 
