@@ -14,7 +14,8 @@ import {
   needsReason, fmtDate, fmtDateTime, daysSince, nextStage,
 } from "@/components/hr/recruitment/shared";
 import { Btn, Tabs, FigureStrip, Section, GridTable, Notice, Pill, PageLoader, today } from "@/components/hr/common/HrKit";
-import CandidateFormModal from "@/components/hr/recruitment/CandidateFormModal";
+import CandidateFormModal, { TagVacancyModal } from "@/components/hr/recruitment/CandidateFormModal";
+import CandidateBulkModal from "@/components/hr/recruitment/CandidateBulkModal";
 import VacancyFormModal from "@/components/hr/recruitment/VacancyFormModal";
 import CandidateDrawer from "@/components/hr/recruitment/CandidateDrawer";
 import MoveStageModal from "@/components/hr/recruitment/MoveStageModal";
@@ -38,6 +39,7 @@ const TABS = [
   { key: "overview", label: "Overview" },
   { key: "vacancies", label: "Vacancies" },
   { key: "candidates", label: "Candidates" },
+  { key: "database", label: "Candidate Database" },
   { key: "interviews", label: "Interviews" },
 ];
 
@@ -81,7 +83,7 @@ export default function RecruitmentPage() {
   const canRaise = hr || !!(getLocalStorage("permissions") || {})["recruitment.EDIT"];
   const [tab, setTab] = useState("overview");
   const [jobs, setJobs] = useState([]);
-  const [candidates, setCandidates] = useState([]);
+  const [allCandidates, setAllCandidates] = useState([]);
   const [interviews, setInterviews] = useState([]);
   const [stats, setStats] = useState({});
   const [meta, setMeta] = useState(null);
@@ -97,12 +99,16 @@ export default function RecruitmentPage() {
   const [ivFilter, setIvFilter] = useState("Scheduled");
   const [allView, setAllView] = useState("all");
   const [allSearch, setAllSearch] = useState("");
+  const [dbSearch, setDbSearch] = useState("");
+  const [dbNoCv, setDbNoCv] = useState(false); // only those whose CV is still to come
 
   /* modals */
   const [jobModal, setJobModal] = useState(null); // {job?}
-  const [candModal, setCandModal] = useState(null); // {candidate?, jobId?}
+  const [candModal, setCandModal] = useState(null); // {candidate?, jobId?, toDatabase?}
   // ?candidate=12 opens that candidate (from the calendar on the HR dashboard)
   const [drawerId, setDrawerId] = useState(() => (typeof window === "undefined" ? null : Number(new URLSearchParams(window.location.search).get("candidate")) || null));
+  const [bulk, setBulk] = useState(false);
+  const [tag, setTag] = useState(null); // candidate from the database
   const [move, setMove] = useState(null); // {candidate, stage}
   const [schedule, setSchedule] = useState(null); // {candidate?, interview?}
   const [result, setResult] = useState(null); // interview
@@ -115,7 +121,7 @@ export default function RecruitmentPage() {
       call({ url: API_ENDPOINTS.HR.RECRUITMENT.INTERVIEWS_LIST, method: "GET" }),
     ]);
     if (jr?.data) setJobs(jr.data);
-    if (cr?.data) setCandidates(cr.data);
+    if (cr?.data) setAllCandidates(cr.data);
     if (sr?.data) setStats(sr.data);
     if (ivr?.data) setInterviews(ivr.data);
     setLoading(false);
@@ -130,6 +136,19 @@ export default function RecruitmentPage() {
   const refresh = (candId) => { fetchAll(); notify(candId); };
 
   /* ── derived ── */
+  // stored CVs without a vacancy have their own tab and stay out of every pipeline list
+  const candidates = useMemo(() => allCandidates.filter((c) => !c.in_database), [allCandidates]);
+  const database = useMemo(() => allCandidates.filter((c) => c.in_database), [allCandidates]);
+  const dbRows = useMemo(() => {
+    const words = dbSearch.toLowerCase().split(/\s+/).filter(Boolean);
+    return database.filter((c) => {
+      if (dbNoCv && c.resume_url) return false;
+      const text = [c.name, c.designation, c.current_designation, c.skills, c.mobile, c.email, c.current_company, c.current_location, c.education, c.total_experience]
+        .filter(Boolean).join(" ").toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [database, dbSearch, dbNoCv]);
+
   const visibleJobs = useMemo(() => jobs.filter((j) =>
     (!jobStatus || j.status === jobStatus) &&
     (!jobSearch || `${j.title} ${j.department || ""}`.toLowerCase().includes(jobSearch.toLowerCase()))
@@ -198,7 +217,8 @@ export default function RecruitmentPage() {
           <div className="ml-auto flex gap-2">
             {canRaise && <Btn kind="plain" onClick={() => setJobModal({})}>{hr ? "Post Vacancy" : "Raise Vacancy"}</Btn>}
             {hr && <Btn kind="plain" onClick={() => setSchedule({})}>Schedule Interview</Btn>}
-            {hr && <Btn onClick={() => setCandModal({ jobId: jobFilter || undefined })}>Add Candidate</Btn>}
+            {hr && <Btn kind="plain" onClick={() => setBulk(true)}>Bulk Upload</Btn>}
+            {hr && <Btn onClick={() => setCandModal({ jobId: jobFilter || undefined, toDatabase: tab === "database" })}>Add Candidate</Btn>}
           </div>
         </div>
 
@@ -209,6 +229,7 @@ export default function RecruitmentPage() {
             { value: "overview", label: "Overview" },
             { value: "vacancies", label: "Vacancies", count: jobs.filter((j) => j.status === "Open").length },
             { value: "candidates", label: "Candidates", count: stats.active ?? 0 },
+            { value: "database", label: "Candidate Database", count: database.length },
             { value: "interviews", label: "Interviews", count: interviews.filter((i) => i.status === "Scheduled").length },
           ]}
         />
@@ -511,6 +532,46 @@ export default function RecruitmentPage() {
               </div>
             )}
 
+            {/* ══ CANDIDATE DATABASE ══ */}
+            {tab === "database" && (
+              <Section
+                title={`Candidate database (${dbRows.length})`}
+                right={
+                  <>
+                    <label className="flex items-center gap-1 text-[13px] cursor-pointer">
+                      <input type="checkbox" checked={dbNoCv} onChange={(e) => setDbNoCv(e.target.checked)} />
+                      CV not added ({database.filter((c) => !c.resume_url).length})
+                    </label>
+                    <input type="text" placeholder="Search name, designation, skill, place" value={dbSearch} onChange={(e) => setDbSearch(e.target.value)} className={`${inputCls} !w-72 normal-case font-normal`} />
+                  </>
+                }
+              >
+                <GridTable
+                  empty={dbSearch || dbNoCv ? "No candidate matches the search" : "No CVs stored yet. Use Add Candidate and keep Candidate database selected."}
+                  rows={dbRows}
+                  onRowClick={(c) => setDrawerId(c.id)}
+                  columns={[
+                    { key: "name", header: "Candidate", render: (c) => (
+                      <>
+                        <span className="font-semibold">{c.name}</span>
+                        <div className="text-[11px] text-gray-600">{[c.mobile, c.email].filter(Boolean).join(", ")}</div>
+                      </>
+                    ) },
+                    { key: "designation", header: "Designation", render: (c) => c.designation || c.current_designation || "-" },
+                    { key: "exp", header: "Experience", render: (c) => <>{c.total_experience || "-"}<div className="text-[11px] text-gray-600">{c.current_company || ""}</div></> },
+                    { key: "skills", header: "Skills", render: (c) => <div className="max-w-[320px] truncate" title={c.skills || ""}>{c.skills || "-"}</div> },
+                    { key: "current_location", header: "Location", render: (c) => c.current_location || "-" },
+                    { key: "source", header: "Source", width: 110, render: (c) => c.source || "-" },
+                    { key: "cv", header: "CV", width: 80, render: (c) => c.resume_url ? <a href={c.resume_url} target="_blank" rel="noopener noreferrer" className={link} onClick={(e) => e.stopPropagation()}>View</a> : <span className="text-[#7a5b00]">Not added</span> },
+                    { key: "created", header: "Created On", width: 140, render: (c) => createdOnText(c) },
+                    { key: "act", header: "", width: 125, render: (c) => hr && (
+                      <div onClick={(e) => e.stopPropagation()}><Btn size="sm" onClick={() => setTag(c)}>Tag to Vacancy</Btn></div>
+                    ) },
+                  ]}
+                />
+              </Section>
+            )}
+
             {/* ══ INTERVIEWS ══ */}
             {tab === "interviews" && (
               <div>
@@ -573,6 +634,7 @@ export default function RecruitmentPage() {
           meta={meta}
           candidate={candModal.candidate}
           defaultJobId={candModal.jobId}
+          toDatabase={candModal.toDatabase}
           onClose={() => setCandModal(null)}
           onSaved={(c) => { setCandModal(null); refresh(c?.id); if (!candModal.candidate && c?.id) setDrawerId(c.id); }}
         />
@@ -586,8 +648,32 @@ export default function RecruitmentPage() {
           onChanged={fetchAll}
           onMove={askMove}
           onEdit={(c) => setCandModal({ candidate: c })}
+          onTag={setTag}
           onSchedule={(c) => setSchedule({ candidate: c })}
           onResult={(iv) => setResult(iv)}
+        />
+      )}
+
+      {bulk && (
+        <CandidateBulkModal
+          jobs={jobs}
+          meta={meta}
+          defaultJobId={tab === "database" ? undefined : jobFilter || undefined}
+          onClose={() => setBulk(false)}
+          onDone={({ jobId, close }) => {
+            if (close) setBulk(false);
+            if (jobId) openCandidates(jobId); else setTab("database");
+            refresh();
+          }}
+        />
+      )}
+
+      {tag && (
+        <TagVacancyModal
+          candidate={tag}
+          jobs={jobs}
+          onClose={() => setTag(null)}
+          onDone={(c) => { setTag(null); refresh(c.id); }}
         />
       )}
 

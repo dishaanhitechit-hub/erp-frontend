@@ -73,7 +73,7 @@ function Field({ label, value }) {
   );
 }
 
-export default function CandidateDrawer({ candidateId, onClose, onChanged, onMove, onEdit, onSchedule, onResult, readOnly = false }) {
+export default function CandidateDrawer({ candidateId, onClose, onChanged, onMove, onEdit, onTag, onSchedule, onResult, readOnly = false }) {
   const [c, setC] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -169,10 +169,12 @@ export default function CandidateDrawer({ candidateId, onClose, onChanged, onMov
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-[16px] font-semibold text-black">{c.name}</h2>
-                <StageBadge stage={c.stage} before={c.stage_before_exit} />
+                {c.in_database
+                  ? <span className="text-[11px] px-1.5 py-px rounded-sm border border-[#b5b5b5] bg-[#f2f2f2] text-[#555] font-medium">Candidate database</span>
+                  : <StageBadge stage={c.stage} before={c.stage_before_exit} />}
                 <MatchScore score={c.match_score} />
               </div>
-              <p className="text-sm text-gray-600">{c.job_title}{c.department ? ` · ${c.department}` : ""}</p>
+              <p className="text-sm text-gray-600">{c.in_database ? (c.designation || c.current_designation || "No designation") : <>{c.job_title}{c.department ? ` · ${c.department}` : ""}</>}</p>
               <p className="text-xs text-gray-400 mt-0.5">
                 {[c.email, c.mobile].filter(Boolean).join(" · ") || "No contact details"}
               </p>
@@ -180,11 +182,20 @@ export default function CandidateDrawer({ candidateId, onClose, onChanged, onMov
             <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg" aria-label="Close">✕</button>
           </div>
 
-          <div className="mt-4"><Stepper c={c} /></div>
-          <div className="mt-3"><StatusBanner c={c} /></div>
+          {c.in_database ? (
+            <div className="mt-3 flex items-center gap-3 flex-wrap border-l-4 border-[#6d9dc5] bg-[#eef5fb] px-3 py-1.5 text-[13px]">
+              <span>Not in any vacancy yet. Tag to a vacancy to start the hiring steps.</span>
+              {!readOnly && <button onClick={() => onTag(c)} className="ml-auto h-[30px] px-3 rounded-sm border border-[#4d8ea3] bg-[#7fc3d4] text-black hover:bg-[#6bb3c6]">Tag to Vacancy</button>}
+            </div>
+          ) : (
+            <>
+              <div className="mt-4"><Stepper c={c} /></div>
+              <div className="mt-3"><StatusBanner c={c} /></div>
+            </>
+          )}
 
           {/* Actions */}
-          {c.stage !== "Joined" && !readOnly && (
+          {c.stage !== "Joined" && !readOnly && !c.in_database && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {primary && (
                 <button
@@ -292,13 +303,14 @@ export default function CandidateDrawer({ candidateId, onClose, onChanged, onMov
             <div className="grid grid-cols-3 gap-3">
               <Field label="Experience" value={c.total_experience} />
               <Field label="Current Company" value={c.current_company} />
-              <Field label="Designation" value={c.current_designation} />
+              <Field label="Current Designation" value={c.current_designation} />
+              <Field label="Designation" value={c.designation} />
               <Field label="Location" value={c.current_location} />
               {!readOnly && <Field label="Current CTC" value={c.current_ctc} />}
               {!readOnly && <Field label="Expected CTC" value={c.expected_ctc} />}
               <Field label="Notice Period" value={c.notice_period} />
               <Field label="Source" value={c.source} />
-              <Field label="Applied On" value={fmtDate(c.applied_date)} />
+              <Field label={c.in_database ? "CV received on" : "Applied On"} value={fmtDate(c.applied_date)} />
             </div>
             {skills.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -352,7 +364,7 @@ export default function CandidateDrawer({ candidateId, onClose, onChanged, onMov
           <section className="bg-white rounded-sm border border-[#b5b5b5] p-3">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-[13px] font-bold uppercase tracking-wide text-[#1f4e79]">Interviews</h3>
-              {!["Offer", "Joined"].includes(c.stage) && !needsReason(c.stage) && (
+              {!c.in_database && !["Offer", "Joined"].includes(c.stage) && !needsReason(c.stage) && (
                 <button onClick={() => onSchedule(c)} className="text-xs text-[#1f5f8b] underline">+ Schedule</button>
               )}
             </div>

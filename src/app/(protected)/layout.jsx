@@ -21,6 +21,7 @@ import { useIsInsidePane } from "@/components/split-view/splitStore";
 import { RecordMetaProvider } from "@/context/RecordMetaContext";
 import RecordMeta from "@/components/common/RecordMeta";
 import ShortcutProvider from "@/components/shortcuts/ShortcutProvider";
+import CriticalAlertBar from "@/components/finance/advisor/CriticalAlertBar";
 import NoticePopup from "@/components/hr/notices/NoticePopup";
 import AutoCapitalize from "@/components/common/AutoCapitalize";
 import FormKeyboard from "@/components/shortcuts/FormKeyboard";
@@ -46,6 +47,8 @@ export default function ProtectedLayout({ children }) {
               <AppNavbar />
             </div>
           )}
+          {/* critical financial alerts, on every page until somebody acknowledges or resolves them */}
+          {!inPane && <CriticalAlertBar />}
 
           {/* BELOW NAVBAR */}
           <div className="flex flex-1 overflow-hidden">

@@ -941,6 +941,14 @@ export const API_ENDPOINTS = {
       // Returns { data: { equityAndLiabilities, assets, difference, filters } }
       GET: "/finance/balance-sheet",
     },
+    ADVISOR: {
+      CRITICAL: "/finance/advisor/critical",   // GET — open critical alerts, for the bar on every page
+      OVERVIEW: "/finance/advisor/overview",   // GET — alerts, lists, AI advice; settings and budget for admins
+      ALERTS:   "/finance/advisor/alerts",     // POST /:id/acknowledge {note?} | /:id/resolve {note}
+      RUN:      "/finance/advisor/run",        // POST — run the checks now
+      ANALYSE:  "/finance/advisor/analyse",    // POST — AI advice now (admin; saved advice when nothing changed)
+      SETTINGS: "/finance/advisor/settings",   // PUT {name: number} (admin)
+    },
     ACCOUNTING: {
       LEDGER:                  "/finance/accounting/ledger",
       TRIAL_BALANCE:           "/finance/accounting/trial-balance",

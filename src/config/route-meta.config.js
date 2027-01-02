@@ -904,6 +904,10 @@ export const routeMetaConfig = [
     breadcrumbs: ["Finance Management", "Finance", "Balance Sheet"],
   },
   {
+    basePath: "/finance-management/report/financial-advisor",
+    breadcrumbs: ["Finance Management", "Finance", "Financial Advisor"],
+  },
+  {
     basePath: "/finance-management/report/gst/gstr-1",
     breadcrumbs: ["Finance Management", "Finance", "GST Reconciliation", "GSTR-1"],
   },

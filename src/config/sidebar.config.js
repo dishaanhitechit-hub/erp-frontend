@@ -683,6 +683,12 @@ export const sidebarConfig = [
         title: "Finance",
         children: [
           {
+            title: "Financial Advisor",
+            path: "/finance-management/report/financial-advisor",
+            activePaths: ["/finance-management/report/financial-advisor"],
+            permissionKey: "financial_advisor",
+          },
+          {
             title: "Profit & Loss",
             path: "/finance-management/report/pnl",
             activePaths: ["/finance-management/report/pnl"],

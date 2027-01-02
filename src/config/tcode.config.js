@@ -116,6 +116,7 @@ export const PAGE_CODES = [
   { code: "PL", path: "/finance-management/report/pnl" },
   { code: "BS", path: "/finance-management/report/balance-sheet" },
   { code: "GS", path: "/finance-management/report/gst/gstr-1" },
+  { code: "AV", path: "/finance-management/report/financial-advisor" },
 
   // Central Accounting
   { code: "FA", path: "/finance-management/report/accounting" },

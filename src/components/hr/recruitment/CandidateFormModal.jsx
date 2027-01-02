@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { API_ENDPOINTS } from "@/config/api.config";
 import { Modal, StageBadge, MatchScore, call, inputCls, labelCls, fmtDate } from "./shared";
 
 const EMPTY = {
-  job_opening_id: "", name: "", email: "", mobile: "", source: "", applied_date: "",
+  job_opening_id: "", designation: "", name: "", email: "", mobile: "", source: "", applied_date: "",
   current_location: "", current_company: "", current_designation: "", total_experience: "",
   current_ctc: "", expected_ctc: "", notice_period: "", skills: "", education: "",
   stage: "Applied", notes: "",
@@ -25,14 +25,34 @@ const FIELDS = [
   ["Expected CTC", "expected_ctc", "text"],
 ];
 
-const eduText = (list) =>
+export const eduText = (list) =>
   (list || []).map((e) => [e.degree, e.institute, e.year].filter(Boolean).join(", ")).filter(Boolean).join("; ");
+
+export const vacancyOption = (j) => `${j.title}${j.department ? ` (${j.department})` : ""}${j.status !== "Open" ? ` — ${j.status}` : ""}`;
+
+/** Two-way switch: put the candidate in a vacancy, or only keep the CV in the candidate database. */
+export function VacancyToggle({ inVacancy, onChange }) {
+  return (
+    <div className="flex" role="radiogroup" aria-label="Where to add the candidate">
+      {[[true, "Put in a vacancy"], [false, "Candidate database (no vacancy)"]].map(([v, label]) => (
+        <button
+          key={label} type="button" role="radio" aria-checked={inVacancy === v} onClick={() => onChange(v)}
+          className={`h-[30px] px-3 border text-[13px] text-black ${inVacancy === v ? "bg-[#7fc3d4] border-[#4d8ea3] font-semibold" : "bg-[#f2f2f2] border-[#b5b5b5] hover:bg-white"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * Add a candidate (optionally from a CV, which fills the form) or edit one (`candidate` given).
+ * Without a vacancy the candidate is kept in the candidate database (`toDatabase` starts there).
  */
-export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId, onClose, onSaved }) {
+export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId, toDatabase = false, onClose, onSaved }) {
   const editing = !!candidate;
+  const [inVacancy, setInVacancy] = useState(editing ? !candidate.in_database : !toDatabase);
   const [form, setForm] = useState(() =>
     editing
       ? Object.fromEntries(Object.keys(EMPTY).map((k) => [k, candidate[k] ?? ""]))
@@ -53,14 +73,17 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
   };
 
   const openJobs = jobs.filter((j) => !["Closed", "Draft"].includes(j.status) || String(j.id) === String(form.job_opening_id));
-  const selectedJob = jobs.find((j) => String(j.id) === String(form.job_opening_id));
+  const jobId = inVacancy ? String(form.job_opening_id || "") : ""; // what is saved; the choice itself is kept while toggling
+  const selectedJob = jobs.find((j) => String(j.id) === jobId);
+  // once HR has started on a candidate, or they applied on the website, they stay on a vacancy
+  const canToggle = !editing || candidate.in_database || (candidate.stage === "Applied" && !candidate.application_no);
 
   const readCv = async (file) => {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) return toast.error("The CV is larger than 10 MB");
     const fd = new FormData();
     fd.append("file", file);
-    if (form.job_opening_id) fd.append("job_opening_id", form.job_opening_id);
+    if (jobId) fd.append("job_opening_id", jobId);
     setReading(true);
     const r = await call({ url: API_ENDPOINTS.HR.RECRUITMENT.PARSE_CV, method: "POST", data: fd });
     setReading(false);
@@ -71,7 +94,7 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
     const f = d.fields || {};
     const incoming = {
       name: f.name, email: f.email, mobile: f.mobile, current_location: f.current_location,
-      current_company: f.current_company, current_designation: f.current_designation,
+      current_company: f.current_company, current_designation: f.current_designation, designation: f.current_designation,
       total_experience: f.total_experience, current_ctc: f.current_ctc, expected_ctc: f.expected_ctc,
       notice_period: f.notice_period, skills: (f.skills || []).join(", "), education: eduText(f.education),
     };
@@ -98,9 +121,9 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
 
   const save = async () => {
     if (!form.name.trim()) return toast.error("Name is required");
-    if (!form.job_opening_id) return toast.error("Select the vacancy");
+    if (inVacancy && !jobId) return toast.error("Select the vacancy, or switch to Candidate database");
     setSaving(true);
-    const payload = { ...form, job_opening_id: Number(form.job_opening_id) };
+    const payload = { ...form, job_opening_id: jobId ? Number(jobId) : null, allow_duplicate: allowDup };
     let r;
     if (editing) {
       delete payload.stage;
@@ -113,17 +136,17 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
         payload.match_notes = cv.fields?.match_notes || "";
         if (cv.method === "ai") payload.cv_parsed = cv.fields;
       }
-      payload.allow_duplicate = allowDup;
       r = await call({ url: API_ENDPOINTS.HR.RECRUITMENT.CANDIDATES_CREATE, method: "POST", data: payload });
     }
     setSaving(false);
     if (r?.data) {
-      toast.success(editing ? "Candidate updated" : "Candidate added");
+      toast.success(editing ? "Candidate updated" : jobId ? "Candidate added" : "Candidate added to the database");
       onSaved?.(r.data);
     }
   };
 
-  const sameJobDup = dups.some((d) => String(d.job_opening_id) === String(form.job_opening_id));
+  const sameJobDup = jobId ? dups.some((d) => String(d.job_opening_id) === jobId) : dups.some((d) => d.in_database);
+  const askDup = sameJobDup && (!editing || (candidate.in_database && !!jobId)); // when the API refuses a repeat
   const fieldCls = (k) => `${inputCls} ${autoKeys.has(k) ? "bg-amber-50 border-amber-300" : ""}`;
 
   return (
@@ -134,10 +157,10 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
       width="max-w-3xl"
       footer={
         <>
-          {!editing && sameJobDup && (
+          {askDup && (
             <label className="mr-auto flex items-center gap-2 text-xs text-orange-700">
               <input type="checkbox" checked={allowDup} onChange={(e) => setAllowDup(e.target.checked)} />
-              Add anyway (re-application for the same vacancy)
+              {jobId ? "Add anyway (re-application for the same vacancy)" : "Add anyway (already in the candidate database)"}
             </label>
           )}
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-sm border border-[#8f8f8f] bg-white text-black hover:bg-gray-50">Cancel</button>
@@ -148,16 +171,26 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
       }
     >
       <div className="space-y-4">
+        {canToggle && (
+          <div className="flex items-center gap-3 flex-wrap">
+            <VacancyToggle inVacancy={inVacancy} onChange={(v) => { setInVacancy(v); setAllowDup(false); if (editing) checkDups(); }} />
+            {!inVacancy && <span className="text-[12px] text-gray-600">The CV is kept for later. Tag the candidate to a vacancy any time.</span>}
+          </div>
+        )}
         {/* Vacancy first: the CV reader scores the fit against it */}
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={labelCls}>Vacancy *</label>
-            <select value={form.job_opening_id} onChange={(e) => set("job_opening_id", e.target.value)} className={inputCls}>
-              <option value="">Select vacancy…</option>
-              {openJobs.map((j) => (
-                <option key={j.id} value={j.id}>{j.title}{j.department ? ` (${j.department})` : ""}{j.status !== "Open" ? ` — ${j.status}` : ""}</option>
-              ))}
-            </select>
+          {inVacancy && (
+            <div>
+              <label className={labelCls}>Vacancy *</label>
+              <select value={form.job_opening_id} onChange={(e) => { set("job_opening_id", e.target.value); setAllowDup(false); }} className={inputCls}>
+                <option value="">Select vacancy…</option>
+                {openJobs.map((j) => <option key={j.id} value={j.id}>{vacancyOption(j)}</option>)}
+              </select>
+            </div>
+          )}
+          <div className={selectedJob ? "order-last" : ""}>
+            <label className={labelCls}>Designation{autoKeys.has("designation") && <span className="ml-1 text-amber-600">· from CV</span>}</label>
+            <input value={form.designation ?? ""} onChange={(e) => set("designation", e.target.value)} maxLength={150} className={fieldCls("designation")} placeholder="Post they are suited for, e.g. Site Engineer" />
           </div>
           {selectedJob && (
             <div className="text-xs text-gray-500 self-end pb-2">
@@ -225,7 +258,7 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
               <div key={d.id} className="flex items-center gap-2 py-0.5 text-gray-700">
                 <span className="font-medium">{d.name}</span>
                 <span className="text-gray-400">for</span>
-                <span>{d.job_title || "—"}</span>
+                <span>{d.job_title || (d.in_database ? "candidate database" : "—")}</span>
                 <StageBadge stage={d.stage} before={d.stage_before_exit} />
                 {d.status_reason && <span className="text-gray-500">({d.status_reason})</span>}
                 <span className="text-gray-400 ml-auto">{fmtDate(d.applied_date)}</span>
@@ -282,6 +315,66 @@ export default function CandidateFormModal({ jobs, meta, candidate, defaultJobId
           </div>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+/** Put a candidate from the database into a vacancy: they start at Applied there. */
+export function TagVacancyModal({ candidate, jobs, onClose, onDone }) {
+  const [jobId, setJobId] = useState("");
+  const [dups, setDups] = useState([]);
+  const [allowDup, setAllowDup] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const options = jobs.filter((j) => !["Closed", "Draft"].includes(j.status));
+  const earlier = dups.find((d) => String(d.job_opening_id) === jobId);
+
+  useEffect(() => {
+    if (!candidate.email && !candidate.mobile) return;
+    call(
+      { url: API_ENDPOINTS.HR.RECRUITMENT.CHECK_DUPLICATES, method: "POST", data: { email: candidate.email, mobile: candidate.mobile, exclude_id: candidate.id } },
+      { quiet: true }
+    ).then((r) => r?.data && setDups(r.data));
+  }, [candidate]);
+
+  const save = async () => {
+    if (!jobId) return toast.error("Select the vacancy");
+    setSaving(true);
+    const r = await call({
+      url: `${API_ENDPOINTS.HR.RECRUITMENT.CANDIDATES_UPDATE}${candidate.id}`, method: "PUT",
+      data: { job_opening_id: Number(jobId), allow_duplicate: allowDup },
+    });
+    setSaving(false);
+    if (r?.data) { toast.success(`${candidate.name} tagged to ${r.data.job_title}`); onDone?.(r.data); }
+  };
+
+  return (
+    <Modal
+      title={`Tag ${candidate.name} to a vacancy`}
+      subtitle={[candidate.designation || candidate.current_designation, candidate.total_experience].filter(Boolean).join(" · ") || undefined}
+      onClose={onClose}
+      footer={
+        <>
+          <button onClick={onClose} className="px-4 py-2 text-sm rounded-sm border border-[#8f8f8f] bg-white text-black hover:bg-gray-50">Cancel</button>
+          <button data-shortcut="submit" disabled={saving || (!!earlier && !allowDup)} onClick={save} className="px-4 py-2 text-sm rounded-sm bg-[#7fc3d4] border border-[#4d8ea3] text-black hover:bg-[#6bb3c6] disabled:opacity-60">
+            {saving ? "Saving…" : "Tag to Vacancy"}
+          </button>
+        </>
+      }
+    >
+      <label className={labelCls}>Vacancy *</label>
+      <select value={jobId} onChange={(e) => { setJobId(e.target.value); setAllowDup(false); }} className={inputCls}>
+        <option value="">Select vacancy…</option>
+        {options.map((j) => <option key={j.id} value={j.id}>{vacancyOption(j)}</option>)}
+      </select>
+      <p className="text-[12px] text-gray-600 mt-1">
+        {options.length ? "The candidate leaves the database list and starts at Applied for this vacancy." : "There is no open vacancy. Post one first."}
+      </p>
+      {earlier && (
+        <label className="mt-3 flex items-center gap-2 border-l-4 border-[#d9a441] bg-[#fdf6e3] px-2 py-1.5 text-xs">
+          <input type="checkbox" checked={allowDup} onChange={(e) => setAllowDup(e.target.checked)} />
+          <span>{earlier.name} has already applied for this vacancy (stage: {earlier.stage}). Tag anyway.</span>
+        </label>
+      )}
     </Modal>
   );
 }
