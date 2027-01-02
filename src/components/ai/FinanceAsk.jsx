@@ -2,15 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FileSpreadsheet, Loader2, Send } from "lucide-react";
+import { BarChart3, FileSpreadsheet, Loader2, Send, Table2 } from "lucide-react";
 import { API_ENDPOINTS } from "@/config/api.config";
 import { apiRequest } from "@/lib/apiClient";
+import AiChart, { chartOf } from "./AiChart";
 import { docRoute, fmtAmt, fmtDate, formatWorkflowStatus } from "@/components/master/traceability/wbUtils";
 
 const EXAMPLES = [
   ["Think", ["How is the company doing?", "Can we pay all vendors now?", "What is wrong in our accounts?", "Why did profit change last month?"]],
   ["Reconcile", ["Reconcile vendors with the ledger", "Reconcile GST of purchase bills", "Does our bank match with the ERP?"]],
   ["Ask", ["Top 10 vendors by purchase this financial year", "Vendor invoices unpaid for more than 60 days", "Which project is in loss?"]],
+  ["Charts", ["Month wise purchase chart this financial year", "Income and expense graph month wise"]],
 ];
 
 // the rows of the B2B sheet of a GSTR-2B Excel; the server reads and matches them
@@ -77,6 +79,27 @@ function Table({ columns, rows, totalRows, hasTotal }) {
   );
 }
 
+/** The rows as a chart or as a table. Opens as a chart when one was asked for, and for months. */
+function Details({ columns, rows, totalRows, chart: wanted }) {
+  const chart = chartOf(columns, rows);
+  const [view, setView] = useState(wanted || chart?.month ? "chart" : "table");
+  const table = <Table columns={columns} rows={rows} totalRows={totalRows} hasTotal />;
+  if (!chart) return table;
+  return (
+    <div className="space-y-2">
+      <div role="group" aria-label="Show as" className="inline-flex rounded-md border border-gray-300 bg-white p-0.5">
+        {[["chart", "Chart", BarChart3], ["table", "Table", Table2]].map(([key, label, Icon]) => (
+          <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
+            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[12px] ${view === key ? "bg-[#144664] text-white" : "text-gray-700 hover:bg-[#f0f6ff]"}`}>
+            <Icon size={13} /> {label}
+          </button>
+        ))}
+      </div>
+      {view === "chart" ? <AiChart chart={chart} /> : table}
+    </div>
+  );
+}
+
 function Answer({ answer }) {
   if (answer.message) return <p className="text-[12.5px] text-gray-700">{answer.message}</p>;
   const { title, filters, notes, summary, cards = [], findings = [], columns, rows, totalRows, more = [] } = answer;
@@ -121,7 +144,7 @@ function Answer({ answer }) {
       </div>
       {notes.map((n) => <p key={n} className="text-[11.5px] text-amber-700">{n}</p>)}
 
-      <Table columns={columns} rows={rows} totalRows={totalRows} hasTotal />
+      <Details columns={columns} rows={rows} totalRows={totalRows} chart={answer.chart} />
       {more.map((t) => (
         <section key={t.title} className="space-y-2 pt-2">
           <h3 className="text-[12.5px] font-semibold text-[#144664]">{t.title}</h3>
