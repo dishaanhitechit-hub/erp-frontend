@@ -143,7 +143,7 @@ function Status({ t, work }) {
  *   groups   — instead of rows: [{ key, label, rows, folded?, limit?, empty?, tone? }], each under its own heading line.
  *              folded = closed at first · limit = lines before "Show all" · empty = text when it has no rows (else it is left out)
  */
-export default function TaskTable({ rows = [], groups, myId, openId, onOpen, readOnly = false, empty = "No tasks here", legend = true }) {
+export default function TaskTable({ rows = [], groups, myId, openId, onOpen, readOnly = false, empty = "No tasks here" }) {
   const [fold, setFold] = useState({});               // { group key: closed? } as clicked
   const [full, setFull] = useState({});               // { group key: true } all lines shown
   const [dialog, setDialog] = useState(null);         // { kind, task, work }
@@ -243,12 +243,12 @@ export default function TaskTable({ rows = [], groups, myId, openId, onOpen, rea
           </tbody>
         </table>
       </div>
-      {legend && <div className="flex flex-wrap gap-4 border border-t-0 border-[#b5b5b5] px-2 py-1 text-[12px] text-gray-700">
+      <div className="flex flex-wrap gap-4 border border-t-0 border-[#b5b5b5] px-2 py-1 text-[12px] text-gray-700">
         <span>Priority:</span>
         {Object.entries(PRIORITY_ROW).map(([p, c]) => (
           <span key={p} className="inline-flex items-center gap-1.5"><i className={`inline-block w-7 h-3.5 border border-[#b5b5b5] border-l-[6px] ${c.edge} ${c.row}`} aria-hidden />{p}</span>
         ))}
-      </div>}
+      </div>
       {dialog?.kind === "finish" && <FinishDialog task={dialog.task} onClose={close} onDone={close} />}
       {dialog?.kind === "next" && <NextDialog task={dialog.task} work={dialog.work} myId={myId} onClose={close} onDone={close} />}
     </div>

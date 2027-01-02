@@ -1,7 +1,7 @@
 "use client";
 
-// One person's tasks: tables for yesterday, today, tomorrow and the rest, or a month calendar with the chosen day's
-// tasks; and the week's workload. DashboardWorks is the short form on the Dashboard.
+// One person's tasks in tabs: yesterday, today, tomorrow, the rest, and a month calendar with the chosen day's tasks;
+// below them the week's workload. DashboardWorks is the short form on the Dashboard.
 // userId = someone below me (read only view for a superior); empty = me.
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,8 +13,6 @@ import { addDays, addMonths, dateText, daysFrom, periodOf } from "@/lib/misCalen
 import { misTaskApi, otherTasks, TASKS_CHANGED, tasksOfDay, fmtDate } from "@/lib/misTasks";
 import TaskTable from "./TaskTable";
 
-const VIEWS = [{ value: "days", label: "Date-wise Tables" }, { value: "calendar", label: "Calendar View" }];
-const VIEW_KEY = "mis-my-tasks-view";
 const hours = (min) => `${Math.floor(min / 60)}h${min % 60 ? ` ${Math.round(min % 60)}m` : ""}`;
 const count = (n) => `${n} task${n === 1 ? "" : "s"}`;
 const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short" });
@@ -73,31 +71,16 @@ function Week({ days, today, onOpen }) {
   );
 }
 
-/** Yesterday, today and tomorrow in their own tables; everything else below them. */
-function DayTables({ rows, today, completedDays, table }) {
-  const days = [["Yesterday's Tasks", addDays(today, -1), "Added or assigned that day", "No tasks yesterday"],
-    ["Today's Tasks", today, "Newly added or assigned today", "Nothing for today"],
-    ["Tomorrow's Tasks", addDays(today, 1), "Newly added or assigned today", "Nothing for tomorrow yet"]]
-    .map(([title, day, label, empty]) => ({ title, day, label, empty, tasks: tasksOfDay(rows, day, today) }));
-  const other = otherTasks(rows, today, days.flatMap((d) => [...d.tasks.scheduled, ...d.tasks.added]));
-  return (
-    <>
-      {days.map((d) => (
-        <Section key={d.day} title={d.title} bodyClass="" className={d.day === today ? "outline-2 outline-[#4d8ea3]" : ""}
-          right={<span className="text-[13px]">{dayTitle(d.day)} · {count(d.tasks.scheduled.length + d.tasks.added.length)}</span>}>
-          <TaskTable {...table} legend={false} empty={d.empty} groups={dayGroups(d.tasks, d.label)} />
-        </Section>
-      ))}
-      <Section title="Other Tasks" bodyClass="">
-        <TaskTable {...table} empty="No other tasks" groups={[
-          { key: "overdue", label: "Overdue from earlier days", rows: other.overdue, tone: "text-red-700" },
-          { key: "later", label: "Coming later", rows: other.later },
-          { key: "noDate", label: "No date", rows: other.noDate },
-          { key: "finished", label: `Finished earlier, last ${completedDays} days`, rows: other.finished, folded: true },
-        ]} />
-      </Section>
-    </>
-  );
+/** The three day tabs with their tasks, and what is in none of them. */
+function byDay(rows, today) {
+  const days = [["yesterday", "Yesterday", addDays(today, -1), "Added or assigned that day", "No tasks yesterday"],
+    ["today", "Today", today, "Newly added or assigned today", "Nothing for today"],
+    ["tomorrow", "Tomorrow", addDays(today, 1), "Newly added or assigned today", "Nothing for tomorrow yet"]]
+    .map(([value, label, day, added, empty]) => {
+      const tasks = tasksOfDay(rows, day, today);
+      return { value, label, day, empty, groups: dayGroups(tasks, added), all: [...tasks.scheduled, ...tasks.added] };
+    });
+  return { days, other: otherTasks(rows, today, days.flatMap((d) => d.all)) };
 }
 
 /** A month with the number of tasks on each day; the chosen day's tasks are listed below it. */
@@ -159,11 +142,10 @@ function MonthAndDay({ userId, projectCode, today, match, table }) {
 }
 
 export default function MyTaskDashboard({ userId = null, projectCode = "", openId, onOpenTask, onBack }) {
-  const [view, setView] = useState(() => { try { return sessionStorage.getItem(VIEW_KEY) || "days"; } catch { return "days"; } });
+  const [view, setView] = useState("today");
   const [search, setSearch] = useState("");
   const ask = useCallback(() => misTaskApi.myDashboard({ userId, projectCode }), [userId, projectCode]);
   const { data, error } = useTasks(ask, "Could not load the tasks");
-  const change = (v) => { setView(v); try { sessionStorage.setItem(VIEW_KEY, v); } catch {} };
 
   if (error && !data) return <div className="py-10 text-center text-sm text-red-700">{error}{onBack && <div className="mt-2"><Btn kind="plain" onClick={onBack}>Back</Btn></div>}</div>;
   if (!data) return <Loading />;
@@ -171,6 +153,11 @@ export default function MyTaskDashboard({ userId = null, projectCode = "", openI
   const q = search.trim().toLowerCase();
   const match = (r) => !q || `${r.title} ${r.taskCode || ""} ${r.projectName || ""} ${r.projectCode || ""} ${r.assignedByName || ""}`.toLowerCase().includes(q);
   const table = { myId: me(), readOnly: !person.isMe, openId, onOpen: onOpenTask };
+  const { days, other } = byDay(Object.values(lists).flat().filter(match), today);
+  const day = days.find((d) => d.value === view);
+  const tabs = [...days.map((d) => ({ value: d.value, label: d.label, count: d.all.length })),
+    { value: "other", label: "Other Tasks", count: other.overdue.length + other.later.length + other.noDate.length },
+    { value: "calendar", label: "Calendar View" }];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-[14px]">
@@ -178,14 +165,28 @@ export default function MyTaskDashboard({ userId = null, projectCode = "", openI
         <b>{person.isMe ? "My tasks" : `${person.name}${person.empCode ? ` (${person.empCode})` : ""}`}</b>
         <span className="text-gray-600">{dayTitle(today)}</span>
         {counts.toAccept > 0 && <span className="px-2 border border-[#b38f2a] bg-[#fff2cc] text-[13px]">{counts.toAccept} new task{counts.toAccept > 1 ? "s" : ""} to accept</span>}
+        {other.overdue.length > 0 && <button type="button" onClick={() => setView("other")} className="px-2 border border-[#d03b30] bg-[#fbdcd8] text-[13px] text-red-800 hover:underline">{other.overdue.length} overdue from earlier days</button>}
         <input data-shortcut="search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search task, site or person" aria-label="Search tasks"
           className="ml-auto h-[30px] w-64 border border-[#8f8f8f] rounded-sm px-2 text-sm bg-white outline-none focus:border-blue-700" />
       </div>
-      <StepTabs label="How to show the tasks" value={view} onChange={change} tabs={VIEWS} />
-      {view === "calendar" ? <MonthAndDay userId={userId} projectCode={projectCode} today={today} match={match} table={table} /> : <>
-        <DayTables rows={Object.values(lists).flat().filter(match)} today={today} completedDays={data.completedDays} table={table} />
-        <Week days={data.workload} today={today} onOpen={onOpenTask} />
-      </>}
+      <StepTabs label="Which tasks" value={view} onChange={setView} tabs={tabs} />
+      {view === "calendar" && <MonthAndDay userId={userId} projectCode={projectCode} today={today} match={match} table={table} />}
+      {day && (
+        <Section title={`${day.label}'s Tasks`} bodyClass="" right={<span className="text-[13px]">{dayTitle(day.day)} · {count(day.all.length)}</span>}>
+          <TaskTable key={view} {...table} empty={q ? "No task matches the search" : day.empty} groups={day.groups} />
+        </Section>
+      )}
+      {view === "other" && (
+        <Section title="Other Tasks" bodyClass="">
+          <TaskTable key={view} {...table} empty={q ? "No task matches the search" : "No other tasks"} groups={[
+            { key: "overdue", label: "Overdue from earlier days", rows: other.overdue, tone: "text-red-700" },
+            { key: "later", label: "Coming later", rows: other.later },
+            { key: "noDate", label: "No date", rows: other.noDate },
+            { key: "finished", label: `Finished earlier, last ${data.completedDays} days`, rows: other.finished, folded: true },
+          ]} />
+        </Section>
+      )}
+      {view !== "calendar" && <Week days={data.workload} today={today} onOpen={onOpenTask} />}
     </div>
   );
 }
